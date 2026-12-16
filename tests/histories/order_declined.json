@@ -1,0 +1,12 @@
+{"workflow": "order_fulfilment", "run_id": "fae74fa0-567c-4f47-b579-50053200a66d", "events": [
+  {"seq": 1, "type": "run_started", "payload": {"input": {"items": [{"sku": "lamp", "price": 80, "quantity": 1}], "customer": "declined"}, "workflow": "order_fulfilment"}, "at": "2026-12-16T08:52:15.378655+00:00"},
+  {"seq": 2, "type": "activity_scheduled", "payload": {"name": "reserve_stock", "input": {"sku": "lamp", "quantity": 1}, "options": {"backoff": 2.0, "timeout": 30.0, "max_attempts": 5, "max_interval": 60.0, "initial_interval": 0.2}, "command_id": 1}, "at": "2026-12-16T08:52:15.386722+00:00"},
+  {"seq": 3, "type": "activity_completed", "payload": {"name": "reserve_stock", "result": "res-fae74fa0-1", "attempt": 1, "command_id": 1}, "at": "2026-12-16T08:52:15.593237+00:00"},
+  {"seq": 4, "type": "activity_scheduled", "payload": {"name": "charge_card", "input": {"amount": 80, "customer": "declined"}, "options": {"backoff": 2.0, "timeout": 30.0, "max_attempts": 5, "max_interval": 60.0, "initial_interval": 0.2}, "command_id": 2}, "at": "2026-12-16T08:52:15.596557+00:00"},
+  {"seq": 5, "type": "activity_failed", "payload": {"name": "charge_card", "error": "NonRetryableError: card declined", "attempt": 1, "command_id": 2}, "at": "2026-12-16T08:52:15.901466+00:00"},
+  {"seq": 6, "type": "activity_scheduled", "payload": {"name": "release_stock", "input": {"reservation": "res-fae74fa0-1"}, "options": {"backoff": 2.0, "timeout": 30.0, "max_attempts": 100, "max_interval": 60.0, "initial_interval": 1.0}, "command_id": 3}, "at": "2026-12-16T08:52:15.906030+00:00"},
+  {"seq": 7, "type": "activity_completed", "payload": {"name": "release_stock", "result": null, "attempt": 1, "command_id": 3}, "at": "2026-12-16T08:52:16.009858+00:00"},
+  {"seq": 8, "type": "activity_scheduled", "payload": {"name": "send_email", "input": {"to": "declined", "template": "order_cancelled"}, "options": {"backoff": 2.0, "timeout": 30.0, "max_attempts": 5, "max_interval": 60.0, "initial_interval": 0.2}, "command_id": 4}, "at": "2026-12-16T08:52:16.012850+00:00"},
+  {"seq": 9, "type": "activity_completed", "payload": {"name": "send_email", "result": null, "attempt": 1, "command_id": 4}, "at": "2026-12-16T08:52:16.116699+00:00"},
+  {"seq": 10, "type": "run_failed", "payload": {"error": "ActivityError: charge_card: NonRetryableError: card declined"}, "at": "2026-12-16T08:52:16.119551+00:00"}
+]}

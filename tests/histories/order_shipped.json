@@ -1,0 +1,12 @@
+{"workflow": "order_fulfilment", "run_id": "1b25a649-f285-4b4c-aed7-d92467ef1eb4", "events": [
+  {"seq": 1, "type": "run_started", "payload": {"input": {"items": [{"sku": "lamp", "price": 80, "quantity": 1}], "customer": "ada@example.com"}, "workflow": "order_fulfilment"}, "at": "2026-12-16T08:52:12.519181+00:00"},
+  {"seq": 2, "type": "activity_scheduled", "payload": {"name": "reserve_stock", "input": {"sku": "lamp", "quantity": 1}, "options": {"backoff": 2.0, "timeout": 30.0, "max_attempts": 5, "max_interval": 60.0, "initial_interval": 0.2}, "command_id": 1}, "at": "2026-12-16T08:52:12.525196+00:00"},
+  {"seq": 3, "type": "activity_completed", "payload": {"name": "reserve_stock", "result": "res-1b25a649-1", "attempt": 1, "command_id": 1}, "at": "2026-12-16T08:52:12.730345+00:00"},
+  {"seq": 4, "type": "activity_scheduled", "payload": {"name": "charge_card", "input": {"amount": 80, "customer": "ada@example.com"}, "options": {"backoff": 2.0, "timeout": 30.0, "max_attempts": 5, "max_interval": 60.0, "initial_interval": 0.2}, "command_id": 2}, "at": "2026-12-16T08:52:12.732832+00:00"},
+  {"seq": 5, "type": "activity_completed", "payload": {"name": "charge_card", "result": "ch-1b25a649", "attempt": 2, "command_id": 2}, "at": "2026-12-16T08:52:14.040032+00:00"},
+  {"seq": 6, "type": "activity_scheduled", "payload": {"name": "ship_order", "input": {"reservations": ["res-1b25a649-1"]}, "options": {"backoff": 2.0, "timeout": 30.0, "max_attempts": 5, "max_interval": 60.0, "initial_interval": 0.2}, "command_id": 3}, "at": "2026-12-16T08:52:14.042449+00:00"},
+  {"seq": 7, "type": "activity_completed", "payload": {"name": "ship_order", "result": "track-1b25a649f2", "attempt": 1, "command_id": 3}, "at": "2026-12-16T08:52:14.445915+00:00"},
+  {"seq": 8, "type": "activity_scheduled", "payload": {"name": "send_email", "input": {"to": "ada@example.com", "template": "order_shipped"}, "options": {"backoff": 2.0, "timeout": 30.0, "max_attempts": 5, "max_interval": 60.0, "initial_interval": 0.2}, "command_id": 4}, "at": "2026-12-16T08:52:14.448198+00:00"},
+  {"seq": 9, "type": "activity_completed", "payload": {"name": "send_email", "result": null, "attempt": 1, "command_id": 4}, "at": "2026-12-16T08:52:14.550880+00:00"},
+  {"seq": 10, "type": "run_completed", "payload": {"result": {"total": 80, "charge": "ch-1b25a649", "tracking": "track-1b25a649f2"}}, "at": "2026-12-16T08:52:14.553168+00:00"}
+]}
