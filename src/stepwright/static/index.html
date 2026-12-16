@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stepwright</title>
+<style>
+:root { --bg:#f6f5f1; --panel:#fff; --ink:#1d2327; --dim:#667078; --line:#dcdad2;
+  --running:#2563a8; --completed:#2c7a4b; --failed:#b3392f; --cancelled:#8a6a1f; }
+@media (prefers-color-scheme: dark) { :root { --bg:#15191c; --panel:#1d2327; --ink:#e8e6df;
+  --dim:#98a2a9; --line:#333c42; --running:#6aa9e9; --completed:#63b987; --failed:#e8796f;
+  --cancelled:#d3ac4e; } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,sans-serif }
+header { display:flex; flex-wrap:wrap; gap:8px 24px; align-items:baseline; padding:16px 24px;
+  border-bottom:1px solid var(--line) }
+h1 { font-size:20px; margin:0 } h2 { font-size:16px; margin:0 0 4px; overflow-wrap:anywhere }
+#stats { color:var(--dim); font-variant-numeric:tabular-nums }
+main { display:grid; grid-template-columns:minmax(260px,360px) 1fr; gap:24px; padding:24px }
+@media (max-width:800px) { main { grid-template-columns:1fr; padding:16px } }
+section { min-width:0 }
+button { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line);
+  border-radius:6px; padding:5px 11px; cursor:pointer }
+button:hover, button:focus-visible { border-color:var(--running) }
+.bar { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px }
+.run { display:block; width:100%; text-align:left; margin-bottom:6px }
+.run[aria-current=true] { border-color:var(--running); box-shadow:inset 3px 0 var(--running) }
+small, .dim { color:var(--dim) } .status { font-weight:600 }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:20px }
+.lane { display:grid; grid-template-columns:150px 1fr; gap:12px; align-items:center; height:28px }
+.lane span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.track { position:relative; height:14px; background:var(--bg); border-radius:3px }
+.track i { position:absolute; inset:0 auto 0 0; min-width:4px; border-radius:3px }
+table { width:100%; border-collapse:collapse; margin-top:16px; font-size:13px }
+td { border-top:1px solid var(--line); padding:5px 10px 5px 0; vertical-align:top }
+td:last-child { font-family:ui-monospace,monospace; overflow-wrap:anywhere }
+#error { color:var(--failed); margin:0 }
+</style>
+</head>
+<body>
+<header><h1>Stepwright</h1><span id="stats"></span><p id="error" role="alert"></p></header>
+<main>
+  <section>
+    <div class="bar" id="starters"></div>
+    <div id="runs"></div>
+  </section>
+  <section class="panel" id="detail"><span class="dim">Start or select a run.</span></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+// All text goes through textContent, so run data can never inject markup.
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+const color = s => `var(--${s})`;
+let selected = location.hash.slice(1) || null;
+
+async function api(path, body) {
+  const response = await fetch("/api" + path, body && {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+  }
+  return data;
+}
+async function attempt(action) {
+  try { await action(); $("error").textContent = ""; }
+  catch (error) { $("error").textContent = error.message; }
+}
+const act = (label, action) =>
+  el("button", { textContent: label, onclick: () => attempt(async () => { await action(); await refresh(); }) });
+const select = id => { selected = id; history.replaceState(null, "", "#" + id); };
+
+const item = (sku, quantity, price) => ({ sku, quantity, price });
+const DEMOS = [
+  ["Small order", "order_fulfilment", { customer: "ada@example.com", items: [item("lamp", 1, 80), item("chair", 2, 60)] }],
+  ["Large order", "order_fulfilment", { customer: "ada@example.com", items: [item("desk", 3, 500)] }],
+  ["Declined card", "order_fulfilment", { customer: "declined", items: [item("lamp", 1, 80)] }],
+  ["Trial", "trial_onboarding", { user: "bob@example.com", nudge_every_seconds: 10 }],
+];
+$("starters").append(...DEMOS.map(([label, workflow, input]) =>
+  act(label, async () => select((await api("/runs", { workflow, input })).id))));
+
+function timeline(events, closed) {
+  const start = Date.parse(events[0].at);
+  const end = closed ? Date.parse(events.at(-1).at) : Date.now();
+  const at = time => Math.min(100, 100 * (Date.parse(time) - start) / Math.max(end - start, 1));
+  const ends = new Map(events.filter(e => /^(activity_(completed|failed)|timer_fired)$/.test(e.type))
+    .map(e => [e.payload.command_id, e]));
+  return events.filter(e => /^(activity_scheduled|timer_started)$/.test(e.type)).map(e => {
+    const finish = ends.get(e.payload.command_id);
+    const tries = finish?.payload.attempt > 1 ? ` ×${finish.payload.attempt}` : "";
+    const name = e.payload.name ?? "timer";
+    const bar = el("i");
+    bar.style.left = at(e.at) + "%";
+    bar.style.width = (finish ? at(finish.at) : 100) - at(e.at) + "%";
+    bar.style.background = color(finish?.type === "activity_failed" ? "failed"
+      : name === "timer" ? "cancelled" : finish ? "completed" : "running");
+    return el("div", { className: "lane" }, el("span", { textContent: name + tries, title: name + tries }),
+      el("div", { className: "track" }, bar));
+  });
+}
+
+async function showDetail(id) {
+  const [run, events] = await Promise.all([api(`/runs/${id}`), api(`/runs/${id}/history`)]);
+  if (id !== selected) return;
+  const status = el("span", { className: "status", textContent: run.status });
+  status.style.color = color(run.status);
+  const buttons = el("div", { className: "bar" });
+  const signal = (name, payload) => () => api(`/runs/${id}/signals`, { name, payload });
+  if (run.status === "running") {
+    if (run.workflow === "order_fulfilment" && run.input.items?.[0]?.price >= 500) buttons.append(
+      act("Approve", signal("approval", { approved: true })), act("Reject", signal("approval", { approved: false })));
+    if (run.workflow === "trial_onboarding") buttons.append(act("Upgrade", signal("upgraded", "pro")));
+    buttons.append(act("Cancel run", () => api(`/runs/${id}/cancel`, { reason: "cancelled from dashboard" })));
+  }
+  const retrying = run.pending_activities.filter(a => a.last_error).map(a =>
+    el("p", { className: "dim", textContent: `${a.name}: attempt ${a.attempt}/${a.max_attempts} failed, ${a.last_error}` }));
+  $("detail").replaceChildren(
+    el("h2", { textContent: run.workflow }), el("p", {}, status, el("small", { textContent: "  " + id })), buttons,
+    ...(run.task_error ? [el("p", { textContent: "Parked: " + run.task_error })] : []),
+    ...(run.error ? [el("p", { textContent: run.error })] : []), ...retrying,
+    ...timeline(events, run.closed_at),
+    el("table", {}, ...events.map(e => el("tr", {}, el("td", { textContent: e.seq }),
+      el("td", { textContent: e.type }), el("td", { textContent: JSON.stringify(e.payload) })))));
+}
+
+async function refresh() {
+  const [stats, runs] = await Promise.all([api("/stats"), api("/runs?limit=30")]);
+  $("stats").textContent = Object.entries(stats).map(([k, v]) => `${v} ${k.replace("_", " ")}`).join(" · ");
+  $("runs").replaceChildren(...runs.map(run => {
+    const status = el("span", { className: "status", textContent: run.status });
+    status.style.color = color(run.status);
+    const button = el("button", { className: "run", onclick: () => { select(run.id); attempt(refresh); } },
+      run.workflow, el("br"), status, el("small", { textContent: " · " + new Date(run.created_at).toLocaleTimeString() }));
+    button.setAttribute("aria-current", run.id === selected);
+    return button;
+  }));
+  if (selected) await showDetail(selected);
+}
+(async function poll() { await attempt(refresh); setTimeout(poll, 1000); })();
+</script>
+</body>
+</html>
